@@ -1,0 +1,33 @@
+# Shopify app configuration. Docs: https://shopify.dev/docs/apps/build/cli-for-apps/app-configuration
+#
+# `shopify app config link` fills in client_id for your app. During
+# `shopify app dev` the CLI points application_url and redirect_urls at its
+# tunnel; set them to your production URL before `shopify app deploy`.
+
+client_id = ""
+name = "Shopify NestJS Template"
+application_url = "https://localhost"
+embedded = false
+
+[build]
+automatically_update_urls_on_dev = true
+
+[access_scopes]
+# Must match SHOPIFY_SCOPES. `shopify app dev` passes this list to the app as SCOPES.
+scopes = "read_products"
+
+[auth]
+redirect_urls = ["https://localhost/auth/callback"]
+
+[webhooks]
+# Keep in step with SHOPIFY_API_VERSION.
+api_version = "2026-10"
+
+# Relative URIs resolve against application_url, so they follow the dev tunnel.
+[[webhooks.subscriptions]]
+topics = ["app/uninstalled"]
+uri = "/webhooks/shopify"
+
+[[webhooks.subscriptions]]
+compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+uri = "/webhooks/shopify"

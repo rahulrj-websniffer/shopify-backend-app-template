@@ -1,0 +1,45 @@
+{
+  "name": "shopify-nest-template",
+  "version": "1.0.0",
+  "description": "NestJS backend template for public, non-embedded Shopify apps",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "migrate": "node dist/db/migrate.js",
+    "migrate:dev": "tsc -p tsconfig.build.json && node --env-file-if-exists=.env dist/db/migrate.js",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "rm -rf .test-build && tsc -p tsconfig.test.json && node --test --test-reporter=spec --test-concurrency=1 --test-timeout=120000 \".test-build/test/**/*.test.js\"",
+    "audit": "npm audit --omit=dev --audit-level=high",
+    "tokens:reencrypt": "node dist/scripts/reencrypt-tokens.js",
+    "dev": "tsc -p tsconfig.build.json && node --env-file-if-exists=.env dist/db/migrate.js && NODE_ENV=development node --env-file-if-exists=.env dist/main.js",
+    "secrets": "node -e \"const c=require('node:crypto');console.log('TOKEN_ENCRYPTION_KEYS=k'+new Date().toISOString().slice(0,10).replace(/-/g,'')+':'+c.randomBytes(32).toString('base64'));console.log('TOKEN_ENCRYPTION_PRIMARY_KEY_ID=k'+new Date().toISOString().slice(0,10).replace(/-/g,''));console.log('SESSION_SECRET='+c.randomBytes(48).toString('base64url'))\""
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@nestjs/common": "12.7.2",
+    "@nestjs/core": "12.7.2",
+    "@nestjs/platform-express": "12.7.2",
+    "@shopify/shopify-api": "15.1.4",
+    "express-rate-limit": "8.7.6",
+    "helmet": "9.0.0",
+    "pg": "8.23.1",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/express": "5.0.6",
+    "@types/node": "22.20.8",
+    "@types/pg": "8.23.1",
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  }
+}

@@ -1,0 +1,14 @@
+# Tells `shopify app dev` how to run this backend. Docs:
+# https://shopify.dev/docs/apps/build/cli-for-apps/app-structure
+#
+# The CLI passes SHOPIFY_API_KEY, SHOPIFY_API_SECRET, SCOPES, HOST/APP_URL
+# (the tunnel URL) and PORT/BACKEND_PORT to the process; src/config/env.ts
+# reads them. Everything else comes from .env.
+name = "backend"
+roles = ["backend"]
+webhooks_path = "/webhooks/shopify"
+auth_callback_path = "/auth/callback"
+
+[commands]
+dev = "npm run dev"
+build = "npm run build"
