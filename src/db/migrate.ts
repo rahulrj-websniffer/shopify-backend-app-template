@@ -78,7 +78,12 @@ if (isMain) {
     log.info(applied.length ? 'migrations complete' : 'database already up to date', { applied: applied.length });
   } catch (error) {
     if (error instanceof ConfigError) process.stderr.write(`${error.message}\n`);
-    else log.error('migration failed', { error: describeError(error) });
+    else {
+      log.error('migration failed', { error: describeError(error) });
+      if ((error as { code?: string }).code === 'ECONNREFUSED') {
+        process.stderr.write('Cannot reach PostgreSQL at DATABASE_URL. Is it running? For local development: docker compose up -d db\n');
+      }
+    }
     process.exitCode = 1;
   }
 }

@@ -30,7 +30,7 @@ curl localhost:3000/health/ready
 ### Against a development store, with the Shopify CLI
 
 1. Create an app in the Partner Dashboard (or Dev Dashboard), then run `shopify app config link` in this folder; it writes the app's `client_id` into `shopify.app.toml`.
-2. Start PostgreSQL (`docker compose up -d db`) and set `DATABASE_URL=postgres://app:app@localhost:5432/app` in `.env` (and expose the port: add `ports: ["5432:5432"]` to `db`, or use any local PostgreSQL).
+2. Start PostgreSQL with `docker compose up -d db` (published on `127.0.0.1:5432`; set `DB_PORT` to use another port) and set `DATABASE_URL=postgres://app:app@localhost:5432/app` in `.env`. Any other PostgreSQL works too.
 3. Fill in the other settings in `.env` (`npm run secrets` for the keys). Leave `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET` and `APP_URL` to the CLI.
 4. `shopify app dev`. The CLI starts a tunnel, updates the app URLs, and runs `npm run dev` (build, migrate, start) with `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET`, `SCOPES`, `HOST`/`APP_URL` and `PORT` set.
 5. Open the install link the CLI prints, approve, and you land on `/status`.
