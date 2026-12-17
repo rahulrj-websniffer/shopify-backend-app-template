@@ -132,6 +132,8 @@ All settings are validated at startup ([`src/config/env.ts`](src/config/env.ts))
 
 | Variable | Default | |
 | --- | --- | --- |
+| `APP_ENV` | from `NODE_ENV` | `development`, `staging` or `production`: see [Environments](#environments). |
+| `LOG_LEVEL` | `debug` in development, else `info` | `debug`, `info`, `warn` or `error`. |
 | `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET` | required | Client credentials. |
 | `SHOPIFY_SCOPES` (or `SCOPES`) | required | Comma separated, matches `shopify.app.toml`. |
 | `SHOPIFY_API_VERSION` | `2026-10` | Admin API version. |
@@ -178,16 +180,75 @@ The tests use a real PostgreSQL and a fake Shopify server (`test/helpers/fake-sh
 
 ---
 
+## Environments
+
+The same code and the same image run everywhere; only the settings differ. Each environment is a separate app in the Partner Dashboard with its own database and secrets, so a mistake in one can never touch the stores, tokens or webhooks of another.
+
+| | Development | Staging | Production |
+|---|---|---|---|
+| Runs | `shopify app dev` on your machine | your host | your host |
+| Shopify app config | `shopify.app.toml` | `shopify.app.staging.toml` | `shopify.app.production.toml` |
+| Installed on | your dev store | dev stores used for QA | merchants' stores |
+| `APP_ENV` / `NODE_ENV` | `development` / `development` (set by `npm run dev`) | `staging` / `production` | `production` / `production` |
+| `APP_URL` | the CLI tunnel (set by the CLI) | e.g. `https://staging.example.com` | e.g. `https://app.example.com` |
+| `SHOPIFY_API_KEY` / `SECRET` | set by the CLI | the staging app's | the production app's |
+| Settings come from | `.env` | the host's secret store | the host's secret store |
+| `DATABASE_URL` | Compose `db` or local PostgreSQL | its own database | its own database, with backups |
+| `TOKEN_ENCRYPTION_KEYS`, `SESSION_SECRET` | `npm run secrets` | `npm run secrets` (new) | `npm run secrets` (new, backed up) |
+| `LOG_LEVEL` default | `debug` | `info` | `info` |
+| `APP_NAME` (status page) | anything | e.g. `SyncApp (staging)` | `SyncApp` |
+
+What `APP_ENV` changes:
+
+- Every log line carries `"env"`, so one log sink can hold all three.
+- The default `LOG_LEVEL`.
+- Staging and production refuse to start unless `NODE_ENV=production`; production also refuses a development tunnel (`*.trycloudflare.com`, ngrok) as `APP_URL`; both warn if `TRUST_PROXY=false`.
+
+Everything else is the same code path, so what passes in staging behaves the same in production. Release by promoting the same image (or commit) from staging to production, running `npm run migrate` against each database first.
+
+`npm test` checks every `shopify.app*.toml`: webhook subscriptions, the `/auth/callback` redirect, `embedded = false`, the same scopes in each, and no two sharing a `client_id`.
+
 ## Deploying
 
-1. Build the image: `docker build -t my-app .` (multi-stage, runs as the non-root `node` user, has a `HEALTHCHECK`).
-2. Provision PostgreSQL 14+.
-3. Before each release, run migrations once: `docker run --rm -e DATABASE_URL=... my-app node dist/db/migrate.js`.
-4. Run the web process(es) with `RUN_WORKER=false` behind HTTPS, and one or more workers with `RUN_WEB=false`, or a single process with both. Point load-balancer health checks at `/health/ready`. Allow at least `SHUTDOWN_TIMEOUT_MS` for SIGTERM.
-5. Set `APP_URL`, `application_url` and `[auth] redirect_urls` in `shopify.app.toml` to the production URL, then `shopify app deploy`.
-6. Set up the alerts in [docs/operations.md](docs/operations.md) and work through [docs/app-store-checklist.md](docs/app-store-checklist.md).
+Staging and production are deployed the same way; follow these steps once for each, with that environment's own values. Docker Compose is for local work only.
 
-If your platform puts the app under a path prefix, add it to the callback path, the redirects and `shopify.app.toml`; the template assumes it is served at the root of its origin.
+### 1. The Shopify app
+
+1. Partner Dashboard > Apps > Create app > **Create app manually**, named e.g. "SyncApp Staging".
+2. In `shopify.app.staging.toml` (or `shopify.app.production.toml`), paste its client ID into `client_id` and replace the example domain in `application_url` and `redirect_urls` with the environment's `APP_URL`.
+3. Do this before running any `shopify` command with `--config staging`: while `client_id` is empty the CLI starts `shopify app config link`, which rewrites the file from the dashboard and drops the webhook subscriptions.
+
+### 2. The database
+
+Use a managed PostgreSQL (RDS, Cloud SQL, Neon, Supabase, your host's own) with backups enabled. Connect over TLS by adding `sslmode=verify-full` to `DATABASE_URL`; if the provider's certificate is signed by its own CA (RDS, Cloud SQL), download the CA bundle and add `&sslrootcert=/path/to/ca.pem`. Size `DATABASE_POOL_MAX + DATABASE_LOCK_POOL_MAX` per instance, times the number of instances, below the server's connection limit.
+
+### 3. Settings
+
+Set every variable in `.env.example` in the host's secret store; the app refuses to start and lists what is missing or invalid.
+
+- `APP_ENV=staging` or `production`, `NODE_ENV=production`, `APP_URL` = the environment's origin, `SHOPIFY_API_KEY` and `SHOPIFY_API_SECRET` from that environment's app, `SHOPIFY_SCOPES` = the scopes in its `shopify.app.<env>.toml`.
+- Fresh secrets from `npm run secrets` for each environment: never reuse them across environments. **Back up `TOKEN_ENCRYPTION_KEYS` outside the host**: without them the stored tokens cannot be decrypted and every store must reinstall.
+- `TRUST_PROXY=1` behind one load balancer or platform router (almost every host); the app logs a warning at startup if it is `false` in production.
+- `APP_NAME`, `SUPPORT_URL` and `PRIVACY_POLICY_URL` are shown to merchants.
+
+### 4. Run it
+
+With a container platform, build the `Dockerfile` (multi-stage, non-root `node` user, `HEALTHCHECK`). Without containers: `npm ci && npm run build && npm prune --omit=dev`, then `npm start`.
+
+- Run `npm run migrate` (in the image: `node dist/db/migrate.js`) once before each release starts, as the platform's release or pre-deploy command. It is safe if two run at once.
+- Point health checks at `/health/ready` and allow at least `SHUTDOWN_TIMEOUT_MS` between SIGTERM and SIGKILL.
+- Keep at least one worker running at all times. Platforms that scale to zero or sleep idle apps leave webhooks unprocessed: turn that off.
+- One process with `RUN_WEB=true` and `RUN_WORKER=true` is enough to start. To scale, run web instances with `RUN_WORKER=false` and worker instances with `RUN_WEB=false`; the jobs table and advisory locks make any number of each safe. The install rate limit is counted per instance.
+
+### 5. Release to Shopify
+
+```bash
+shopify app deploy --config staging      # or --config production
+```
+
+This pushes the URLs, scopes and webhook subscriptions. Install the app on a development store from that app's distribution link and check `/status` and an uninstall. `shopify app webhook trigger` can send test deliveries of the compliance topics to `<APP_URL>/webhooks/shopify`. Then set up the alerts in [docs/operations.md](docs/operations.md) and work through [docs/app-store-checklist.md](docs/app-store-checklist.md).
+
+If your platform serves the app under a path prefix, add it to the callback path, the redirects and the app config; the template assumes it is served at the root of its origin.
 
 ## Upgrading from `nestjs-shopify-auth-v2`
 

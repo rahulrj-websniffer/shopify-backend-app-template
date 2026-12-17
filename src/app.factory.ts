@@ -20,7 +20,7 @@ const shutdownLog = new Logger('shutdown');
 
 /** Builds the Nest application (not yet listening). Used by main.ts and the tests. */
 export async function createApp(config: AppConfig, options: AppModuleOptions = {}): Promise<NestExpressApplication> {
-  configureLogging({ level: config.logLevel });
+  configureLogging({ level: config.logLevel, env: config.appEnv });
   const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(config, options), {
     rawBody: true, // webhook signatures are computed over the exact bytes
     bodyParser: true,

@@ -34,10 +34,13 @@ export function setLogContext(fields: LogContext): void {
 type Sink = (line: string) => void;
 let sink: Sink = (line) => process.stdout.write(`${line}\n`);
 let minLevel: LogLevel = 'info';
+let environment: string | undefined;
 
-export function configureLogging(options: { level?: LogLevel; sink?: Sink }): void {
+/** `env` is added to every line, so logs from several deployments can share one sink. */
+export function configureLogging(options: { level?: LogLevel; sink?: Sink; env?: string }): void {
   if (options.level) minLevel = options.level;
   if (options.sink) sink = options.sink;
+  if (options.env) environment = options.env;
 }
 
 const SENSITIVE_KEY =
@@ -108,6 +111,7 @@ export class Logger {
     const entry: Record<string, unknown> = {
       time: new Date().toISOString(),
       level,
+      ...(environment ? { env: environment } : {}),
       scope: this.scope,
       msg: scrub(msg),
       ...context.getStore(),

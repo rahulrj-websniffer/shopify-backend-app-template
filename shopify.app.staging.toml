@@ -1,0 +1,40 @@
+# Shopify app configuration for the staging deployment.
+# Docs: https://shopify.dev/docs/apps/build/cli-for-apps/app-configuration
+#
+# staging is its own app in the Partner Dashboard, with its own client ID, secret,
+# installed stores, database and encryption keys. To set it up:
+#   1. Partner Dashboard > Apps > Create app > Create app manually, named "SyncApp Staging".
+#   2. Paste its client ID below and replace https://staging.syncapp.example.com with the staging APP_URL.
+#   3. shopify app deploy --config staging
+# Fill in client_id before running any `shopify ... --config staging` command:
+# while it is empty the CLI starts `shopify app config link`, which rewrites this
+# file from the dashboard and drops the webhook subscriptions. Edit it by hand.
+
+client_id = ""
+name = "SyncApp Staging"
+application_url = "https://staging.syncapp.example.com"
+# This backend is a non-embedded app: it has no admin UI and no App Bridge.
+embedded = false
+
+[build]
+automatically_update_urls_on_dev = false
+
+[access_scopes]
+# Must match SHOPIFY_SCOPES in the staging environment. Keep in step with shopify.app.toml.
+scopes = "write_products,write_metaobjects,write_metaobject_definitions"
+
+[auth]
+redirect_urls = ["https://staging.syncapp.example.com/auth/callback"]
+
+[webhooks]
+# Keep in step with SHOPIFY_API_VERSION.
+api_version = "2026-10"
+
+[[webhooks.subscriptions]]
+topics = ["app/uninstalled"]
+uri = "/webhooks/shopify"
+
+# Mandatory for every public app.
+[[webhooks.subscriptions]]
+compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+uri = "/webhooks/shopify"

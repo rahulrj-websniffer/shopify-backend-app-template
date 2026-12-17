@@ -1,19 +1,37 @@
-# Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
+# Shopify app configuration. Docs: https://shopify.dev/docs/apps/build/cli-for-apps/app-configuration
+#
+# This is the development app, used by `shopify app dev` (which points
+# application_url and redirect_urls at its tunnel). Staging and production are
+# separate apps: shopify.app.staging.toml and shopify.app.production.toml.
+# See "Environments" in README.md.
+# client_id is public (it appears in install URLs); the secret never goes here.
 
 client_id = "fc28c3ebb239857064fcf19a0eaf5718"
 name = "SyncApp"
-application_url = "https://example.com"
-embedded = true
-
-[access_scopes]
-# Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
-scopes = "write_products,write_metaobjects,write_metaobject_definitions"
-
-[auth]
-redirect_urls = [ "https://example.com/api/auth" ]
-
-[webhooks]
-api_version = "2026-10"
+application_url = "https://localhost"
+# This backend is a non-embedded app: it has no admin UI and no App Bridge.
+embedded = false
 
 [build]
 automatically_update_urls_on_dev = true
+
+[access_scopes]
+# Must match SHOPIFY_SCOPES. `shopify app dev` passes this list to the app as SCOPES.
+scopes = "write_products,write_metaobjects,write_metaobject_definitions"
+
+[auth]
+redirect_urls = ["https://localhost/auth/callback"]
+
+[webhooks]
+# Keep in step with SHOPIFY_API_VERSION.
+api_version = "2026-10"
+
+# Relative URIs resolve against application_url, so they follow the dev tunnel.
+[[webhooks.subscriptions]]
+topics = ["app/uninstalled"]
+uri = "/webhooks/shopify"
+
+# Mandatory for every public app.
+[[webhooks.subscriptions]]
+compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+uri = "/webhooks/shopify"

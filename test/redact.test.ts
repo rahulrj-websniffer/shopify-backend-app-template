@@ -70,6 +70,9 @@ describe('shop/redact and retention', () => {
   });
 
   it('daily maintenance renews refresh tokens with under 30 days left and deletes rows older than 30 days', async () => {
+    // The previous test's maintenance job may still be queued; if it ran after
+    // the update below it would queue a second renewal.
+    await waitFor(async () => (await sql("SELECT 1 FROM jobs WHERE status IN ('pending', 'running')")).length === 0);
     await worker.stop();
     await sql("UPDATE shopify_shop_tokens SET refresh_token_expires = now() + interval '10 days' WHERE shop = $1", [OTHER]);
     await sql(`INSERT INTO jobs (kind, dedupe_key, status, max_attempts, finished_at) VALUES

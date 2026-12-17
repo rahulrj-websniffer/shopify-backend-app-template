@@ -55,13 +55,23 @@ const trustProxy = z
     return v; // e.g. "loopback, 10.0.0.0/8"
   });
 
+export type AppEnv = 'development' | 'staging' | 'production';
+
+/** APP_ENV if set; otherwise development for NODE_ENV development/test, production for production. */
+const resolveAppEnv = (appEnv: AppEnv | undefined, nodeEnv: string): AppEnv =>
+  appEnv ?? (nodeEnv === 'production' ? 'production' : 'development');
+
+/** Development tunnels: their URLs change on every `shopify app dev`. */
+const TUNNEL_HOST = /(^|\.)(trycloudflare\.com|ngrok\.io|ngrok-free\.app|ngrok\.app|loca\.lt)$/i;
+
 const required = (message = 'is required') => z.string({ error: message }).min(1, message);
 
 const buildSchema = (isTest: boolean) => z
   .object({
     NODE_ENV: z.enum(['development', 'production', 'test']).default('production'),
+    APP_ENV: z.enum(['development', 'staging', 'production'], { error: 'must be development, staging or production' }).optional(),
     PORT: int(3000, 1, 65535),
-    LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
+    LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).optional(),
 
     SHOPIFY_API_KEY: required(),
     SHOPIFY_API_SECRET: required(),
@@ -108,6 +118,13 @@ const buildSchema = (isTest: boolean) => z
     SHUTDOWN_TIMEOUT_MS: int(25_000, 1000, 600_000),
   })
   .superRefine((env, ctx) => {
+    const appEnv = resolveAppEnv(env.APP_ENV, env.NODE_ENV);
+    if (appEnv !== 'development' && env.NODE_ENV !== 'production') {
+      ctx.addIssue({ code: 'custom', path: ['NODE_ENV'], message: `must be production when APP_ENV is ${appEnv}` });
+    }
+    if (appEnv === 'production' && TUNNEL_HOST.test(new URL(env.APP_URL).hostname)) {
+      ctx.addIssue({ code: 'custom', path: ['APP_URL'], message: 'is a development tunnel; production needs its own stable domain' });
+    }
     if (!env.TOKEN_ENCRYPTION_KEYS.has(env.TOKEN_ENCRYPTION_PRIMARY_KEY_ID)) {
       ctx.addIssue({ code: 'custom', path: ['TOKEN_ENCRYPTION_PRIMARY_KEY_ID'], message: 'is not in TOKEN_ENCRYPTION_KEYS' });
     }
@@ -124,6 +141,8 @@ const buildSchema = (isTest: boolean) => z
 
 export interface AppConfig {
   nodeEnv: 'development' | 'production' | 'test';
+  /** Which deployment this is. Each one has its own Shopify app, database and secrets. */
+  appEnv: AppEnv;
   port: number;
   logLevel: 'debug' | 'info' | 'warn' | 'error';
   shopify: {
@@ -158,6 +177,8 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
   const pick = (...names: string[]) => names.map((n) => source[n]).find((v) => v !== undefined && v !== '');
   const raw = {
     ...source,
+    APP_ENV: pick('APP_ENV'),
+    LOG_LEVEL: pick('LOG_LEVEL'),
     PORT: pick('PORT', 'BACKEND_PORT', 'SERVER_PORT'),
     SHOPIFY_SCOPES: pick('SHOPIFY_SCOPES', 'SCOPES'),
     APP_URL: pick('APP_URL', 'HOST', 'SHOPIFY_APP_URL'),
@@ -169,10 +190,12 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     );
   }
   const env = result.data;
+  const appEnv = resolveAppEnv(env.APP_ENV, env.NODE_ENV);
   return Object.freeze({
     nodeEnv: env.NODE_ENV,
+    appEnv,
     port: env.PORT,
-    logLevel: env.LOG_LEVEL,
+    logLevel: env.LOG_LEVEL ?? (appEnv === 'development' ? 'debug' : 'info'),
     shopify: {
       apiKey: env.SHOPIFY_API_KEY,
       apiSecret: env.SHOPIFY_API_SECRET,

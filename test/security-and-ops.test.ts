@@ -34,6 +34,27 @@ describe('configuration', () => {
     }
   });
 
+  it('derives APP_ENV and the log level from NODE_ENV unless they are set', () => {
+    assert.equal(loadConfig(testEnv({ LOG_LEVEL: '' })).appEnv, 'development');
+    assert.equal(loadConfig(testEnv({ LOG_LEVEL: '' })).logLevel, 'debug');
+    const prod = loadConfig(testEnv({ NODE_ENV: 'production', APP_URL: 'https://app.example.com', LOG_LEVEL: '' }));
+    assert.equal(prod.appEnv, 'production');
+    assert.equal(prod.logLevel, 'info');
+    const staging = loadConfig(testEnv({ NODE_ENV: 'production', APP_ENV: 'staging', APP_URL: 'https://staging.example.com' }));
+    assert.equal(staging.appEnv, 'staging');
+  });
+
+  it('refuses staging or production settings that belong to development', () => {
+    assert.throws(() => loadConfig(testEnv({ APP_ENV: 'staging', NODE_ENV: 'development', APP_URL: 'https://s.example.com' })), /NODE_ENV: must be production when APP_ENV is staging/);
+    assert.throws(() => loadConfig(testEnv({ APP_ENV: 'qa' })), /APP_ENV: must be development, staging or production/);
+    assert.throws(
+      () => loadConfig(testEnv({ NODE_ENV: 'production', APP_URL: 'https://abc-def.trycloudflare.com' })),
+      /APP_URL: is a development tunnel/,
+    );
+    // A tunnel is fine in development and staging.
+    assert.equal(loadConfig(testEnv({ NODE_ENV: 'development', APP_URL: 'https://abc-def.trycloudflare.com' })).appEnv, 'development');
+  });
+
   it('rejects a primary key ID that is not in the keyring', () => {
     assert.throws(() => loadConfig(testEnv({ TOKEN_ENCRYPTION_PRIMARY_KEY_ID: 'zz' })), /TOKEN_ENCRYPTION_PRIMARY_KEY_ID/);
   });
