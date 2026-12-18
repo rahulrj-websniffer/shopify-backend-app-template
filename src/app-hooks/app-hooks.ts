@@ -89,7 +89,12 @@ export class AppHooks {
    * defaults, fetch shop details.
    */
   async onInstalled(event: InstalledEvent): Promise<void> {
-    this.log.info('store connected', { shop: event.shop, isNewInstall: event.isNewInstall });
+    this.log.info('store connected', {
+      shop: event.shop,
+      isNewInstall: event.isNewInstall,
+      scopes: event.scopes,
+      installedAt: event.installedAt,
+    });
     await Promise.resolve();
   }
 

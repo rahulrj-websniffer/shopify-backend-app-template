@@ -52,6 +52,7 @@ export class TokenService {
   completeOAuth(shop: string, req: Request, res: Response): Promise<OAuthResult> {
     return this.locked(shop, async () => {
       const previous = await this.store.findConnection(shop);
+      log.info('exchanging authorization code for an offline token', { shop, existingConnection: Boolean(previous) });
       const { session } = await this.api.auth.callback({
         rawRequest: req,
         rawResponse: res,
@@ -59,6 +60,11 @@ export class TokenService {
       });
       if (session.shop !== shop) throw new Error('OAuth callback returned a different shop');
       const token = this.toToken(session, new Date());
+      log.info('Shopify issued an expiring offline token', {
+        shop,
+        isNewInstall: !previous,
+        ...this.describeToken(token),
+      });
       await this.store.save(token);
       return {
         shop,
@@ -167,6 +173,8 @@ export class TokenService {
       } else if (!mode.force && this.isFresh(current)) {
         return current.accessToken;
       }
+      const reason = mode.rejected ? 'rejected by Shopify' : mode.force ? 'scheduled renewal' : 'access token expiring';
+      log.info('refreshing access token', { shop, reason, accessExpiresAt: current.accessTokenExpires, refreshExpiresAt: current.refreshTokenExpires });
       if (current.refreshTokenExpires.getTime() <= Date.now()) {
         await this.store.delete(shop);
         throw new ShopNotConnectedError(shop, 'disconnected (refresh token expired)');
@@ -194,7 +202,7 @@ export class TokenService {
       }
       const next = this.toToken(session, current.installedAt);
       await this.store.save(next); // save before anyone uses it
-      log.info('access token refreshed', { shop });
+      log.info('access token refreshed', { shop, ...this.describeToken(next) });
       return next.accessToken;
     });
   }
@@ -223,6 +231,16 @@ export class TokenService {
 
   private handle(shop: string, accessToken: string): TokenHandle {
     return { shop, fingerprint: createHash('sha256').update(accessToken).digest('hex').slice(0, 32) };
+  }
+
+  /** Log-safe summary of a token pair: expiry times, scope and a fingerprint, never the values. */
+  private describeToken(token: ShopToken): Record<string, unknown> {
+    return {
+      grantedScopes: token.scope,
+      accessExpiresAt: token.accessTokenExpires,
+      refreshExpiresAt: token.refreshTokenExpires,
+      accessFingerprint: this.handle(token.shop, token.accessToken).fingerprint.slice(0, 12),
+    };
   }
 
   private isFresh(token: ShopToken): boolean {

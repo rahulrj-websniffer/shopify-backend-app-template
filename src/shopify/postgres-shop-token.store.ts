@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { Logger } from '../common/logger.js';
 import { APP_CONFIG, type AppConfig } from '../config/env.js';
 import { Database } from '../db/database.js';
 import { ShopConnection, ShopToken, ShopTokenStore } from './shop-token.store.js';
@@ -6,6 +7,9 @@ import { TokenCipher } from './token-cipher.js';
 
 /** First key of pg_advisory_xact_lock(int, int): reserved for shop token locks. */
 const LOCK_NAMESPACE = 7301;
+const TABLE = 'shopify_shop_tokens';
+
+const log = new Logger('token-store');
 
 interface Row {
   shop: string;
@@ -20,6 +24,7 @@ interface Row {
 @Injectable()
 export class PostgresShopTokenStore extends ShopTokenStore {
   private readonly cipher: TokenCipher;
+  private readonly primaryKeyId: string;
 
   constructor(
     private readonly db: Database,
@@ -28,6 +33,7 @@ export class PostgresShopTokenStore extends ShopTokenStore {
     super();
     const { keys, primaryKeyId, legacyKeyId } = config.tokenKeys;
     this.cipher = new TokenCipher(keys, primaryKeyId, legacyKeyId);
+    this.primaryKeyId = primaryKeyId;
   }
 
   async find(shop: string): Promise<ShopToken | null> {
@@ -63,7 +69,7 @@ export class PostgresShopTokenStore extends ShopTokenStore {
   }
 
   async save(t: ShopToken): Promise<void> {
-    await this.db.query(
+    const { rows } = await this.db.query<{ created: boolean }>(
       `INSERT INTO shopify_shop_tokens
          (shop, access_token_enc, access_token_expires, refresh_token_enc,
           refresh_token_expires, scope, installed_at)
@@ -75,7 +81,8 @@ export class PostgresShopTokenStore extends ShopTokenStore {
          refresh_token_expires = EXCLUDED.refresh_token_expires,
          scope = EXCLUDED.scope,
          installed_at = EXCLUDED.installed_at,
-         updated_at = now()`,
+         updated_at = now()
+       RETURNING (xmax = 0) AS created`,
       [
         t.shop,
         this.cipher.encrypt(t.accessToken, `${t.shop}:access`),
@@ -86,11 +93,23 @@ export class PostgresShopTokenStore extends ShopTokenStore {
         t.installedAt,
       ],
     );
+    // Token values are stored encrypted and never logged; these fields are safe.
+    log.info(rows[0]?.created ? 'store row inserted' : 'store row updated', {
+      table: TABLE,
+      shop: t.shop,
+      grantedScopes: t.scope,
+      accessExpiresAt: t.accessTokenExpires,
+      refreshExpiresAt: t.refreshTokenExpires,
+      installedAt: t.installedAt,
+      encryptionKeyId: this.primaryKeyId,
+    });
   }
 
   async delete(shop: string): Promise<boolean> {
     const result = await this.db.query('DELETE FROM shopify_shop_tokens WHERE shop = $1', [shop]);
-    return (result.rowCount ?? 0) > 0;
+    const deleted = (result.rowCount ?? 0) > 0;
+    log.info(deleted ? 'store row deleted' : 'no store row to delete', { table: TABLE, shop });
+    return deleted;
   }
 
   async findRefreshExpiringBefore(date: Date): Promise<string[]> {

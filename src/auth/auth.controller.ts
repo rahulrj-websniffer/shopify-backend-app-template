@@ -49,6 +49,7 @@ export class AuthController {
       return;
     }
     setLogContext({ shop });
+    log.info('App URL opened from Shopify admin');
     const validHmac = await this.api.utils.validateHmac(query).catch(() => false);
     if (!validHmac) {
       log.warn('rejected App URL request with an invalid or expired signature');
@@ -80,6 +81,7 @@ export class AuthController {
     } else {
       log.info('store not connected; starting OAuth');
     }
+    log.info('redirecting to Shopify to authorize the app', { callbackPath: CALLBACK_PATH, scopes: this.config.shopify.scopes });
     await this.api.auth.begin({ shop, callbackPath: CALLBACK_PATH, isOnline: false, rawRequest: req, rawResponse: res });
   }
 
@@ -93,19 +95,26 @@ export class AuthController {
       return;
     }
     setLogContext({ shop });
+    log.info('OAuth callback received from Shopify');
     const retry = { href: adminAppUrl(shop, this.config.shopify.apiKey), label: 'Try again' };
     try {
       const result = await this.tokens.completeOAuth(shop, req, res);
-      await this.jobs.enqueue({
+      const queued = await this.jobs.enqueue({
         kind: 'installed',
         shop,
         dedupeKey: `installed:${shop}:${result.installedAt.getTime()}`,
         meta: { isNewInstall: result.isNewInstall, scope: result.scope, installedAt: result.installedAt.toISOString() },
       });
+      log.info(queued ? 'installed job queued' : 'installed job already queued', { isNewInstall: result.isNewInstall });
       if (!result.hasRequiredScopes) {
         log.warn('OAuth completed without all required scopes', { missing: this.tokens.missingScopes(result.scope) });
       }
-      log.info('OAuth completed', { isNewInstall: result.isNewInstall });
+      log.info('OAuth completed', {
+        isNewInstall: result.isNewInstall,
+        grantedScopes: result.scope,
+        installedAt: result.installedAt,
+        hasRequiredScopes: result.hasRequiredScopes,
+      });
     } catch (error) {
       const { status, title, message } = describeOAuthError(error);
       if (status >= 500) log.error('OAuth failed', { error: describeError(error) });
