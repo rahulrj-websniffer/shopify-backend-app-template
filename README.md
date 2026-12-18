@@ -161,7 +161,7 @@ All settings are validated at startup ([`src/config/env.ts`](src/config/env.ts))
 ```bash
 npm run build          # compile to dist/
 npm start              # run dist/main.js
-npm run migrate        # apply migrations (safe from several instances at once; never run at startup)
+npm run migrate        # apply migrations (safe from several instances at once; the Docker image also runs this at startup)
 npm run dev            # build + migrate + start with .env (what `shopify app dev` runs)
 npm run lint           # ESLint (type-aware)
 npm run typecheck
@@ -195,7 +195,7 @@ What `APP_ENV` changes:
 - The default `LOG_LEVEL`.
 - Staging and production refuse to start unless `NODE_ENV=production`; production also refuses a development tunnel (`*.trycloudflare.com`, ngrok) as `APP_URL`; both warn if `TRUST_PROXY=false`.
 
-Everything else is the same code path, so what passes in staging behaves the same in production. Release by promoting the same image (or commit) from staging to production, running `npm run migrate` against each database first.
+Everything else is the same code path, so what passes in staging behaves the same in production. Release by promoting the same image (or commit) from staging to production; the image applies pending migrations to each database when it starts.
 
 Keep every `shopify.app*.toml` in step: the same scopes and webhook subscriptions, the `/auth/callback` redirect, `embedded = false`, and a different `client_id` in each.
 
@@ -226,7 +226,7 @@ Set every variable in `.env.example` in the host's secret store; the app refuses
 
 With a container platform, build the `Dockerfile` (multi-stage, non-root `node` user, `HEALTHCHECK`). Without containers: `npm ci && npm run build && npm prune --omit=dev`, then `npm start`.
 
-- Run `npm run migrate` (in the image: `node dist/db/migrate.js`) once before each release starts, as the platform's release or pre-deploy command. It is safe if two run at once.
+- The Docker image runs migrations (`node dist/db/migrate.js`) every time the container starts, before the app; a failed migration stops the container from starting. It is safe if several instances start at once, and does nothing when the database is up to date. Without containers, run `npm run migrate` before each release starts (as the platform's release or pre-deploy command).
 - Point health checks at `/health/ready` and allow at least `SHUTDOWN_TIMEOUT_MS` between SIGTERM and SIGKILL.
 - Keep at least one worker running at all times. Platforms that scale to zero or sleep idle apps leave webhooks unprocessed: turn that off.
 - One process with `RUN_WEB=true` and `RUN_WORKER=true` is enough to start. To scale, run web instances with `RUN_WORKER=false` and worker instances with `RUN_WEB=false`; the jobs table and advisory locks make any number of each safe. The install rate limit is counted per instance.
