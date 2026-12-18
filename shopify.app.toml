@@ -8,7 +8,7 @@
 
 client_id = "fc28c3ebb239857064fcf19a0eaf5718"
 name = "SyncApp"
-application_url = "https://localhost"
+application_url = "https://shopify-backend-app-template.onrender.com"
 # This backend is a non-embedded app: it has no admin UI and no App Bridge.
 embedded = false
 
@@ -20,7 +20,7 @@ automatically_update_urls_on_dev = true
 scopes = "write_products,write_metaobjects,write_metaobject_definitions"
 
 [auth]
-redirect_urls = ["https://localhost/auth/callback"]
+redirect_urls = ["https://shopify-backend-app-template.onrender.com/auth/callback"]
 
 [webhooks]
 # Keep in step with SHOPIFY_API_VERSION.
