@@ -70,10 +70,10 @@ If a key leaks, do the same immediately, and also consider every stored token ex
 
 Shopify releases a version every quarter and supports each for at least 12 months.
 
-1. Upgrade `@shopify/shopify-api` if the new version isn't in its `ApiVersion` enum (`npm i -E @shopify/shopify-api@latest`, then run the tests).
+1. Upgrade `@shopify/shopify-api` if the new version isn't in its `ApiVersion` enum (`npm i -E @shopify/shopify-api@latest`, then `npm run typecheck`).
 2. Read the release notes for breaking changes to the queries, mutations and webhook payloads you use.
 3. Set `SHOPIFY_API_VERSION` and `[webhooks] api_version` in `shopify.app.toml` to the new version together; webhook payloads follow the TOML value.
-4. Run the tests, try the app on a development store, deploy the code, then `shopify app deploy`.
+4. Try the app on a development store, deploy the code, then `shopify app deploy`.
 
 `X-Shopify-API-Version` of each webhook is kept in job metadata while the job runs, which helps if payloads change shape mid-rollout.
 

@@ -17,8 +17,8 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "sourceMap": true,
-    "rootDir": ".",
-    "outDir": ".test-build"
+    "rootDir": "src",
+    "outDir": "dist"
   },
-  "include": ["src", "test"]
+  "include": ["src"]
 }

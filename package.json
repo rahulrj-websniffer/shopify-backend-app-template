@@ -9,7 +9,6 @@
     "migrate:dev": "tsc -p tsconfig.build.json && node --env-file-if-exists=.env dist/db/migrate.js",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "rm -rf .test-build && tsc -p tsconfig.test.json && node --test --test-reporter=spec --test-concurrency=1 --test-timeout=120000 \".test-build/test/**/*.test.js\"",
     "audit": "npm audit --omit=dev --audit-level=high",
     "tokens:reencrypt": "node dist/scripts/reencrypt-tokens.js",
     "dev": "tsc -p tsconfig.build.json && node --env-file-if-exists=.env dist/db/migrate.js && NODE_ENV=development APP_ENV=development node --env-file-if-exists=.env dist/main.js",

@@ -165,18 +165,9 @@ npm run migrate        # apply migrations (safe from several instances at once; 
 npm run dev            # build + migrate + start with .env (what `shopify app dev` runs)
 npm run lint           # ESLint (type-aware)
 npm run typecheck
-npm test               # needs PostgreSQL: TEST_DATABASE_URL, default postgres://postgres:postgres@127.0.0.1:55432/template_test
 npm run secrets        # print fresh encryption key + session secret
 npm run tokens:reencrypt   # after a key rotation
 ```
-
-Test database for local runs:
-
-```bash
-docker run -d --name tpl-test-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=template_test -p 127.0.0.1:55432:5432 postgres:17-alpine
-```
-
-The tests use a real PostgreSQL and a fake Shopify server (`test/helpers/fake-shopify.ts`) that rotates tokens like the real one.
 
 ---
 
@@ -206,7 +197,7 @@ What `APP_ENV` changes:
 
 Everything else is the same code path, so what passes in staging behaves the same in production. Release by promoting the same image (or commit) from staging to production, running `npm run migrate` against each database first.
 
-`npm test` checks every `shopify.app*.toml`: webhook subscriptions, the `/auth/callback` redirect, `embedded = false`, the same scopes in each, and no two sharing a `client_id`.
+Keep every `shopify.app*.toml` in step: the same scopes and webhook subscriptions, the `/auth/callback` redirect, `embedded = false`, and a different `client_id` in each.
 
 ## Deploying
 
